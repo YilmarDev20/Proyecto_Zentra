@@ -25,6 +25,8 @@ jobs:
 
       - name: 3. Instalar dependencias y compilar Vite (dist/) en la nube
         working-directory: ./frontend
+        env:
+          VITE_API_URL: /api/v1
         run: |
           npm install
           npm run build
