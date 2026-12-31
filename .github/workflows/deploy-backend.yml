@@ -1,0 +1,51 @@
+name: Deploy Zentra Backend API
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - 'requirements.txt'
+      - '.github/workflows/deploy-backend.yml'
+
+jobs:
+  deploy-api:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Descargar código del repositorio
+        uses: actions/checkout@v4
+
+      - name: 2. Respaldar backend anterior en el VPS (rotación últimos 5)
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            mkdir -p /var/www/zentra-backups
+            tar -czf /var/www/zentra-backups/zentra-api-$(date +%Y%m%d_%H%M%S).tar.gz -C /var/www/zentra-docker/backend app main.py requirements.txt 2>/dev/null || true
+            ls -t /var/www/zentra-backups/zentra-api-*.tar.gz | tail -n +6 | xargs -r rm -f
+            rm -rf /var/www/zentra-docker/backend/app
+
+      - name: 3. Subir código FastAPI actualizado al VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: "app/*,requirements.txt"
+          target: "/var/www/zentra-docker/backend/"
+
+      - name: 4. Sincronizar main.py en raíz y reconstruir contenedor zentra-api
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            cp /var/www/zentra-docker/backend/app/main.py /var/www/zentra-docker/backend/main.py
+            cd /var/www/zentra-docker
+            docker compose up -d --build backend
+            docker compose ps backend
