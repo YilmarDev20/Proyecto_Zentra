@@ -1,41 +1,34 @@
-import bcrypt
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+import bcrypt
 from jose import jwt
 
-# Configuración de Seguridad
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
-SECRET_KEY = "MI_SECRETO_SUPER_SEGURO_ZENTRA_2026" 
+from app.core.config import settings
 
-# --- Parte 1: Manejo de Contraseñas (Directo con bcrypt) ---
+ALGORITHM = settings.ALGORITHM
+ACCESS_TOKEN_EXPIRE_MINUTES = settings.ACCESS_TOKEN_EXPIRE_MINUTES
+
 
 def get_password_hash(password: str) -> str:
-    """Transforma el texto plano en un hash seguro"""
-    # Convertimos el string a bytes
-    pwd_bytes = password.encode('utf-8')
-    # Generamos la sal (salt) y el hash
+    """Genera un hash seguro usando bcrypt."""
+    pwd_bytes = password.encode("utf-8")
     salt = bcrypt.gensalt()
-    hashed_password = bcrypt.hashpw(pwd_bytes, salt)
-    # Devolvemos como string para guardar en la BD
-    return hashed_password.decode('utf-8')
+    return bcrypt.hashpw(pwd_bytes, salt).decode("utf-8")
+
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verifica si la contraseña coincide con el hash guardado"""
-    password_byte = plain_password.encode('utf-8')
-    hashed_byte = hashed_password.encode('utf-8')
-    return bcrypt.checkpw(password_byte, hashed_byte)
+    """Verifica si la contraseña en texto plano coincide con el hash guardado."""
+    return bcrypt.checkpw(
+        plain_password.encode("utf-8"),
+        hashed_password.encode("utf-8"),
+    )
 
-# --- Parte 2: Tokens JWT ---
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
+    """Firma un token JWT con expiración configurable."""
     to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
-    else:
-        # Se actualizó a la variable para respetar los 30 minutos
-        expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    
+    expire = datetime.now(timezone.utc) + (
+        expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    )
     to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
+    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=ALGORITHM)

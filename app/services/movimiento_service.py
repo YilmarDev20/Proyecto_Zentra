@@ -14,7 +14,12 @@ def get_movimientos_by_usuario(db: Session, usuario_id: int, limit: int = 50):
         .order_by(Movimiento.fecha.desc()).limit(limit).all()
 
 def create_movimiento(db: Session, mov: MovimientoCreate, usuario_id: int):
-    cuenta = db.query(Cuenta).filter(Cuenta.id == mov.cuenta_id, Cuenta.usuario_id == usuario_id).first()
+    cuenta = (
+        db.query(Cuenta)
+        .filter(Cuenta.id == mov.cuenta_id, Cuenta.usuario_id == usuario_id)
+        .with_for_update()
+        .first()
+    )
     if not cuenta:
         raise HTTPException(status_code=404, detail="Cuenta no encontrada")
     
@@ -81,7 +86,12 @@ def delete_movimiento(db: Session, mov_id: int, usuario_id: int):
     if not mov:
         raise HTTPException(status_code=404, detail="Movimiento no encontrado")
     
-    cuenta = db.query(Cuenta).filter(Cuenta.id == mov.cuenta_id).first()
+    cuenta = (
+        db.query(Cuenta)
+        .filter(Cuenta.id == mov.cuenta_id, Cuenta.usuario_id == usuario_id)
+        .with_for_update()
+        .first()
+    )
     if cuenta:
         if mov.tipo == 'INGRESO':
             cuenta.saldo_actual -= mov.monto 

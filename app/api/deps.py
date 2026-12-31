@@ -1,30 +1,27 @@
-from typing import Generator, Optional
+from typing import Generator
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
 from sqlalchemy.orm import Session
 
-# Importaciones de tu propio proyecto
-from app.core import security
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.models.usuarios import Usuario
 
-# 1. Configuración de OAuth2 (La ruta debe coincidir con tu endpoint de login)
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/login/access-token")
 
-# 2. Dependencia para obtener la Base de Datos
+
 def get_db() -> Generator:
+    db = SessionLocal()
     try:
-        db = SessionLocal()
         yield db
     finally:
         db.close()
 
-# 3. Dependencia para obtener el Usuario Actual (Protección de Rutas)
+
 def get_current_user(
     db: Session = Depends(get_db),
-    token: str = Depends(oauth2_scheme)
+    token: str = Depends(oauth2_scheme),
 ) -> Usuario:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -32,17 +29,36 @@ def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        # A. Decodificar el Token usando tu CLAVE SECRETA
-        payload = jwt.decode(token, security.SECRET_KEY, algorithms=[security.ALGORITHM])
-        user_id: str = payload.get("sub")
-        if user_id is None:
+        payload = jwt.decode(
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.ALGORITHM],
+        )
+        sub = payload.get("sub")
+        if sub is None:
             raise credentials_exception
-    except JWTError:
+        user_id = int(sub)
+    except (JWTError, ValueError, TypeError):
         raise credentials_exception
-    
-    # B. Buscar si el usuario realmente existe en la BD
-    user = db.query(Usuario).filter(Usuario.id == int(user_id)).first()
+
+    user = db.query(Usuario).filter(Usuario.id == user_id).first()
     if user is None:
         raise credentials_exception
-        
+    if not user.estado:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Usuario inactivo",
+        )
+
     return user
+
+
+def get_current_admin_user(
+    current_user: Usuario = Depends(get_current_user),
+) -> Usuario:
+    if (current_user.rol or "").upper() != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No tienes permisos suficientes para realizar esta acción",
+        )
+    return current_user

@@ -1,30 +1,24 @@
-from pydantic import BaseModel, EmailStr
 from datetime import datetime
 from typing import Optional
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-# 1. IMPORTAMOS EL SCHEMA DE CONFIGURACIÓN (Vital para anidar datos)
-# Nota: Si te da error de importación circular, avísame, pero no debería.
-from app.schemas.configuracion_schema import ConfiguracionResponse 
+from app.schemas.configuracion_schema import ConfiguracionResponse
 
-# Clase base (campos comunes)
+
 class UsuarioBase(BaseModel):
-    nombre: str
+    nombre: str = Field(..., min_length=1, max_length=100)
     email: EmailStr
-    rol: Optional[str] = "MIEMBRO"
 
-# Esto es lo que recibimos al CREAR un usuario
+
 class UsuarioCreate(UsuarioBase):
-    password: str
+    password: str = Field(..., min_length=8, max_length=128)
 
-# Esto es lo que RESPONDEMOS al frontend
+
 class UsuarioResponse(UsuarioBase):
     id: int
+    rol: str
     fecha_creacion: datetime
     estado: bool
+    configuracion: Optional[ConfiguracionResponse] = None
 
-    # --- 2. AQUÍ ESTABA EL PROBLEMA ---
-    # Agregamos este campo para que el backend envíe la configuración junto con el usuario
-    configuracion: Optional[ConfiguracionResponse] = None 
-
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
